@@ -1,84 +1,84 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 
 // ---------------------------------------------------------------------------
 // COMPONENTE FormularioPost
 //
-// Responsabilidade: capturar os dados digitados pelo usuário e chamar onCriar.
+// Novidade em relação ao HTML estático: imagem via upload do computador.
+// Não usamos mais URL de internet — o usuário escolhe um arquivo local.
 //
-// Props recebidas:
-//   onCriar (função) — chamada com { autor, conteudo, imagemUrl } ao submeter
+// Como funciona:
+//   1. <input type="file"> abre o explorador de arquivos
+//   2. URL.createObjectURL(arquivo) gera um endereço temporário "blob:..."
+//   3. Esse endereço funciona igual a uma URL normal no <img src>
+//   4. A prévia aparece no formulário antes de publicar
+//   5. Ao publicar, a URL temporária vai pro CardPost e a imagem aparece no feed
 //
-// Por que o estado dos campos fica AQUI e não no App?
-// Porque só este componente precisa saber o que está sendo digitado.
-// Quando o formulário é enviado, o App recebe apenas o resultado final.
+// ⚠️ Limitação desta versão (sem banco):
+//   A URL "blob:..." só existe enquanto a aba estiver aberta.
+//   Ao recarregar, as imagens somem junto com os posts.
+//   Na aula 03 (Supabase), os arquivos serão enviados ao Storage e persistem.
 // ---------------------------------------------------------------------------
+
+const LIMITE_CONTEUDO = 280
+
 export default function FormularioPost({ onCriar }) {
+  const [autor, setAutor]                 = useState('')
+  const [conteudo, setConteudo]           = useState('')
+  const [enviando, setEnviando]           = useState(false)
+  const [imagemPreview, setImagemPreview] = useState(null)
 
-  // Estado local para cada campo do formulário
-  // Cada useState controla um input independente
-  const [autor, setAutor] = useState('')
-  const [conteudo, setConteudo] = useState('')
-  const [imagemUrl, setImagemUrl] = useState('')
+  // useRef: referência direta ao <input type="file">.
+  // Precisamos para limpar o arquivo selecionado após o envio.
+  // Refs não causam re-render — diferentes de useState.
+  const inputArquivoRef = useRef(null)
 
-  // -------------------------------------------------------------------------
-  // handleSubmit — executado quando o usuário clica em "Publicar"
-  // -------------------------------------------------------------------------
-  function handleSubmit(evento) {
-    // preventDefault() impede o comportamento padrão do formulário HTML,
-    // que seria recarregar a página. No React, gerenciamos tudo via estado.
-    evento.preventDefault()
+  const caracteresRestantes = LIMITE_CONTEUDO - conteudo.length
+  const corContador =
+    caracteresRestantes <= 20 ? 'text-red-500 font-semibold' :
+    caracteresRestantes <= 60 ? 'text-amber-500'             :
+                                'text-gray-400'
 
-    // Validação básica — garante que autor e conteúdo não estejam vazios
-    // trim() remove espaços em branco do início e do fim
-    if (!autor.trim() || !conteudo.trim()) return
-
-    // Chama a função que o App passou como prop, enviando os dados do formulário
-    onCriar({ autor: autor.trim(), conteudo: conteudo.trim(), imagemUrl })
-
-    // Limpa os campos após publicar — volta ao estado inicial
-    setAutor('')
-    setConteudo('')
-    setImagemUrl('')
+  // ─── handleImagemSelecionada ──────────────────────────────────────────────
+  // URL.createObjectURL é síncrono e instantâneo — não faz upload pra lugar nenhum.
+  // Cria um "apelido" local que o browser usa para acessar o arquivo em memória.
+  function handleImagemSelecionada(evento) {
+    const arquivo = evento.target.files[0]
+    if (!arquivo) return
+    if (imagemPreview) URL.revokeObjectURL(imagemPreview)
+    setImagemPreview(URL.createObjectURL(arquivo))
   }
 
-  // Limite de caracteres do conteúdo — igual ao banco de dados (aula 03)
-  const LIMITE_CONTEUDO = 280
+  function removerImagem() {
+    if (imagemPreview) URL.revokeObjectURL(imagemPreview)
+    setImagemPreview(null)
+    if (inputArquivoRef.current) inputArquivoRef.current.value = ''
+  }
 
-  // Calcula quantos caracteres restam conforme o usuário digita
-  const caracteresRestantes = LIMITE_CONTEUDO - conteudo.length
+  async function handleSubmit(evento) {
+    evento.preventDefault()
+    if (!autor.trim() || !conteudo.trim() || enviando) return
 
-  // Muda a cor do contador conforme se aproxima do limite
-  const corContador =
-    caracteresRestantes <= 20
-      ? 'text-red-500 font-semibold'   // perigoso
-      : caracteresRestantes <= 60
-      ? 'text-amber-500'               // atenção
-      : 'text-gray-400'                // tranquilo
+    setEnviando(true)
+    await onCriar({ autor: autor.trim(), conteudo: conteudo.trim(), imagemUrl: imagemPreview || null })
+    setEnviando(false)
+
+    setAutor('')
+    setConteudo('')
+    setImagemPreview(null)
+    if (inputArquivoRef.current) inputArquivoRef.current.value = ''
+  }
 
   return (
     <section className="bg-white rounded-2xl shadow p-6">
       <h2 className="text-lg font-semibold text-gray-800 mb-4">Novo post</h2>
 
-      {/*
-        onSubmit no <form> em vez de onClick no <button>:
-        - Captura tanto o clique no botão quanto o Enter no teclado
-        - É a forma semântica e acessível correta
-      */}
       <form onSubmit={handleSubmit} className="space-y-4">
 
-        {/* Campo: Autor */}
+        {/* Autor */}
         <div>
-          <label
-            htmlFor="autor"
-            className="block text-sm font-medium text-gray-700 mb-1"
-          >
+          <label htmlFor="autor" className="block text-sm font-medium text-gray-700 mb-1">
             Seu nome
           </label>
-          {/*
-            value={autor} → input controlado: o valor exibido vem do estado React
-            onChange → atualiza o estado a cada tecla pressionada
-            Sem isso, o input seria "não controlado" e o React não saberia o valor
-          */}
           <input
             type="text"
             id="autor"
@@ -93,12 +93,9 @@ export default function FormularioPost({ onCriar }) {
           />
         </div>
 
-        {/* Campo: Conteúdo */}
+        {/* Conteúdo */}
         <div>
-          <label
-            htmlFor="conteudo"
-            className="block text-sm font-medium text-gray-700 mb-1"
-          >
+          <label htmlFor="conteudo" className="block text-sm font-medium text-gray-700 mb-1">
             O que você quer compartilhar?
           </label>
           <textarea
@@ -113,44 +110,70 @@ export default function FormularioPost({ onCriar }) {
                        focus:outline-none focus:ring-2 focus:ring-indigo-400
                        placeholder:text-gray-400 resize-none"
           />
-
-          {/* Contador de caracteres — dinâmico! Diferente da aula 01 que era "0 / 280" fixo */}
           <p className={`text-xs text-right mt-1 ${corContador}`}>
             {caracteresRestantes} / {LIMITE_CONTEUDO}
           </p>
         </div>
 
-        {/* Campo: URL de imagem (opcional) */}
+        {/* Upload de imagem */}
         <div>
-          <label
-            htmlFor="imagemUrl"
-            className="block text-sm font-medium text-gray-700 mb-1"
-          >
-            URL de imagem{' '}
-            <span className="text-gray-400 font-normal">(opcional)</span>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Imagem <span className="font-normal text-gray-400">(opcional)</span>
           </label>
+
+          {imagemPreview && (
+            <div className="relative mb-2">
+              <img
+                src={imagemPreview}
+                alt="Prévia"
+                className="w-full h-40 object-cover rounded-lg"
+              />
+              <button
+                type="button"
+                onClick={removerImagem}
+                className="absolute top-2 right-2 bg-black/50 hover:bg-black/70
+                           text-white rounded-full w-7 h-7 flex items-center
+                           justify-center text-sm transition-colors cursor-pointer"
+                aria-label="Remover imagem"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          <label
+            htmlFor="input-imagem"
+            className="flex items-center gap-2 cursor-pointer w-fit
+                       rounded-lg border border-dashed border-gray-300 px-4 py-2
+                       text-sm text-gray-500 hover:border-indigo-400
+                       hover:text-indigo-600 transition-colors"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none"
+                 viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round"
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            {imagemPreview ? 'Trocar imagem' : 'Escolher do computador'}
+          </label>
+
           <input
-            type="url"
-            id="imagemUrl"
-            placeholder="https://exemplo.com/foto.jpg"
-            value={imagemUrl}
-            onChange={(e) => setImagemUrl(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-4 py-2 text-sm
-                       focus:outline-none focus:ring-2 focus:ring-indigo-400
-                       placeholder:text-gray-400"
+            id="input-imagem"
+            type="file"
+            accept="image/*"
+            ref={inputArquivoRef}
+            onChange={handleImagemSelecionada}
+            className="hidden"
           />
         </div>
 
-        {/* Botão de enviar */}
         <button
           type="submit"
-          className="w-full bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800
-                     text-white font-semibold py-2 px-4 rounded-lg
-                     transition-colors duration-150 cursor-pointer
+          disabled={!autor.trim() || !conteudo.trim() || enviando}
+          className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold
+                     py-2 px-4 rounded-lg transition-colors duration-150 cursor-pointer
                      disabled:opacity-50 disabled:cursor-not-allowed"
-          disabled={!autor.trim() || !conteudo.trim()}
         >
-          Publicar
+          {enviando ? 'Publicando...' : 'Publicar'}
         </button>
 
       </form>
