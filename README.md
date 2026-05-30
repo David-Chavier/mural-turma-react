@@ -102,26 +102,56 @@ JSX renderizado:
 Comentários explicando: lifting state up, por que as funções ficam no App.
 
 ─── FormularioPost.jsx ──────────────────────────────────────────────────────
+Imports: useState, useRef de 'react'
 Props: { onCriar }
-Estados locais: autor (''), conteudo (''), imagemUrl (''), enviando (false)
+
+Estados locais:
+  autor ('')
+  conteudo ('')
+  enviando (false)
+  imagemPreview (null) — URL temporária "blob:..." gerada pelo browser para exibir a prévia
+
+Ref:
+  inputArquivoRef = useRef(null) — aponta para o <input type="file"> pra limpar após envio
+  Comentário: refs não causam re-render, diferente de useState
 
 Constante LIMITE_CONTEUDO = 280
 caracteresRestantes = LIMITE_CONTEUDO - conteudo.length
 corContador: vermelho se ≤ 20, amarelo se ≤ 60, cinza se resto
 
+handleImagemSelecionada(evento):
+  - arquivo = evento.target.files[0]; if (!arquivo) return
+  - if (imagemPreview) URL.revokeObjectURL(imagemPreview) — libera memória da URL anterior
+  - setImagemPreview(URL.createObjectURL(arquivo))
+  - Comentário: URL.createObjectURL cria um endereço "blob:..." temporário, só dura enquanto a aba está aberta
+
+removerImagem():
+  - URL.revokeObjectURL(imagemPreview); setImagemPreview(null)
+  - inputArquivoRef.current.value = '' — limpa o input de arquivo
+
 handleSubmit(evento):
   - evento.preventDefault()
   - Validação: se !autor.trim() || !conteudo.trim() || enviando: return
   - setEnviando(true)
-  - await onCriar({ autor: autor.trim(), conteudo: conteudo.trim(), imagemUrl })
+  - await onCriar({ autor: autor.trim(), conteudo: conteudo.trim(), imagemUrl: imagemPreview || null })
   - setEnviando(false)
-  - Limpa os 3 campos
+  - Limpa: autor, conteudo, imagemPreview, inputArquivoRef.current.value
 
-JSX: formulário com onSubmit, campos controlados (value + onChange),
-contador de caracteres dinâmico, botão disabled quando campos vazios ou enviando,
-texto do botão: enviando ? 'Publicando...' : 'Publicar'
+JSX do formulário:
+  - Campos autor e conteudo controlados (value + onChange)
+  - Contador de caracteres dinâmico
+  - Seção de imagem:
+    * Se imagemPreview: <img src={imagemPreview} h-40 object-cover rounded-lg>
+                        + botão ✕ absoluto no canto (type="button", onClick=removerImagem)
+    * <label htmlFor="input-imagem"> estilizado com border-dashed como botão de upload
+      Texto: imagemPreview ? 'Trocar imagem' : 'Escolher do computador'
+      Ícone SVG de upload (seta pra cima)
+    * <input id="input-imagem" type="file" accept="image/*" ref={inputArquivoRef}
+             onChange={handleImagemSelecionada} className="hidden" />
+  - Botão submit: disabled quando campos vazios ou enviando
+    Texto: enviando ? 'Publicando...' : 'Publicar'
 
-Comentários: explicar input controlado, preventDefault, por que estado local aqui.
+Comentários: explicar useRef vs useState, URL.createObjectURL, revokeObjectURL.
 
 ─── ListaDePosts.jsx ────────────────────────────────────────────────────────
 Props: { posts, onCurtir, onDeletar }
