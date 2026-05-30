@@ -1,0 +1,11 @@
+/*
+  Estas três linhas substituem todo o CSS que o Tailwind precisa injetar.
+  @tailwind base      → reset de estilos padrão do browser
+  @tailwind components → classes de componentes (se houver)
+  @tailwind utilities  → todas as classes utilitárias (flex, p-4, text-sm, etc.)
+
+  Na aula 01 isso vinha via CDN. Aqui o PostCSS processa e gera o CSS otimizado.
+*/
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
